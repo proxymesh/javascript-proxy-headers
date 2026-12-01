@@ -764,3 +764,97 @@ test('got refuses HTTPS to HTTP redirects that would bypass the proxy', async ()
         cleanup();
     }
 });
+
+test('typed-rest-client rejects plain HTTP so it cannot bypass the proxy', async () => {
+    const httpHits = [];
+    const httpOrigin = http.createServer((req, res) => {
+        httpHits.push(req.url);
+        res.end('{"via":"http"}');
+    });
+    await listen(httpOrigin);
+    const httpPort = httpOrigin.address().port;
+
+    const proxyHits = [];
+    const proxy = net.createServer((sock) => {
+        sock.on('data', (d) => proxyHits.push(d.toString('utf8').split('\r\n')[0]));
+        sock.on('error', () => {});
+    });
+    await listen(proxy);
+    const proxyPort = proxy.address().port;
+
+    try {
+        const client = createProxyRestClient({
+            userAgent: 'javascript-proxy-headers-test',
+            proxy: `http://127.0.0.1:${proxyPort}`,
+        });
+        await assert.rejects(
+            () => client.get(`http://127.0.0.1:${httpPort}/plain`),
+            /only supports HTTPS/,
+        );
+        assert.equal(httpHits.length, 0);
+        assert.equal(proxyHits.length, 0);
+    } finally {
+        httpOrigin.close();
+        proxy.close();
+    }
+});
+
+test('typed-rest-client refuses HTTPS to HTTP redirects that would bypass the proxy', async () => {
+    const { cert, key, cleanup } = makeSelfSignedCert();
+    const httpHits = [];
+    const httpOrigin = http.createServer((req, res) => {
+        httpHits.push(req.url);
+        res.end('{"via":"http-direct"}');
+    });
+    await listen(httpOrigin);
+    const httpPort = httpOrigin.address().port;
+
+    const proxy = net.createServer((sock) => {
+        let buf = Buffer.alloc(0);
+        let handed = false;
+        sock.on('data', (d) => {
+            if (handed) return;
+            buf = Buffer.concat([buf, d]);
+            if (buf.indexOf('\r\n\r\n') === -1) return;
+            handed = true;
+            sock.write('HTTP/1.1 200 Connection Established\r\nX-ProxyMesh-IP: 198.51.100.9\r\n\r\n');
+            const tlsSock = new tls.TLSSocket(sock, { isServer: true, cert, key });
+            tlsSock.on('secure', () => {
+                let httpBuf = Buffer.alloc(0);
+                tlsSock.on('data', (chunk) => {
+                    httpBuf = Buffer.concat([httpBuf, chunk]);
+                    if (httpBuf.indexOf('\r\n\r\n') === -1) return;
+                    const location = `http://127.0.0.1:${httpPort}/leaked`;
+                    tlsSock.end(
+                        'HTTP/1.1 302 Found\r\n' +
+                        `Location: ${location}\r\n` +
+                        'Content-Length: 0\r\nConnection: close\r\n\r\n',
+                    );
+                });
+            });
+        });
+        sock.on('error', () => {});
+    });
+    await listen(proxy);
+    const proxyPort = proxy.address().port;
+
+    try {
+        const client = createProxyRestClient({
+            userAgent: 'javascript-proxy-headers-test',
+            proxy: `http://127.0.0.1:${proxyPort}`,
+            requestOptions: { allowRedirectDowngrade: true },
+        });
+        client.proxyAgent.tlsOptions = { rejectUnauthorized: false };
+
+        await assert.rejects(
+            () => client.get('https://127.0.0.1/start'),
+            /HTTP would bypass the proxy/,
+        );
+        await delay(50);
+        assert.equal(httpHits.length, 0);
+    } finally {
+        httpOrigin.close();
+        proxy.close();
+        cleanup();
+    }
+});
