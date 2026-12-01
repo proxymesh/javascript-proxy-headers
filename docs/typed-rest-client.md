@@ -2,7 +2,7 @@
 
 [typed-rest-client](https://github.com/microsoft/typed-rest-client) is the HTTP stack used in many Azure DevOps–style tooling. This package provides `createProxyRestClient`, which subclasses `HttpClient` / `RestClient` so **HTTPS** uses `ProxyHeadersAgent` instead of tunnel-agent, preserving custom CONNECT headers.
 
-HTTP URLs still use the base client behavior (no custom CONNECT path for plain HTTP in this integration).
+`createProxyRestClient` only supports HTTPS. Plain `http://` URLs and HTTPS-to-HTTP redirects throw, because HTTP would bypass the proxy.
 
 ## Getting Started
 
