@@ -48,20 +48,6 @@ Requirements:
 
 ## Quick Start
 
-### 0.3.0 breaking changes
-
-CONNECT response headers are **not** copied onto origin `response.headers`. Read them from the per-request `proxyHeaders` Map so concurrent requests stay isolated and hop-by-hop CONNECT headers cannot impersonate origin headers (`Set-Cookie`, `Location`, and similar).
-
-```javascript
-// ≤0.2.x (removed)
-response.headers['x-proxymesh-ip']
-
-// 0.3.x
-response.proxyHeaders.get('x-proxymesh-ip')
-```
-
-`agent.lastProxyHeaders` still exists as a last-write-wins snapshot. Prefer `response.proxyHeaders` (or `getProxyHeaders()`) under concurrency.
-
 ### axios
 
 ```javascript
@@ -219,6 +205,8 @@ https.get('https://httpbin.org/ip', { agent }, (res) => {
     console.log(getProxyHeaders(res)?.get('x-proxymesh-ip'));
 });
 ```
+
+> **Upgrading from 0.2.x?** Since 0.3.0, proxy response headers are on `response.proxyHeaders`, not `response.headers`.
 
 ## Testing
 
