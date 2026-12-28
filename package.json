@@ -163,7 +163,7 @@
     "got": "^16.0.0",
     "ky": "^2.0.0",
     "make-fetch-happen": "^16.0.1",
-    "needle": "^3.3.0",
+    "needle": "^4.0.0",
     "node-fetch": "^3.3.0",
     "superagent": "^10.1.0",
     "tsx": "^4.21.0",
